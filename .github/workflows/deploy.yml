@@ -327,11 +327,19 @@ jobs:
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
+      - name: OS patch week
+        id: week
+        # The build cache is kept per ISO week. One shared cache forever reused the `apk upgrade` / `apt-get upgrade` layer from the first build, so
+        # OS fixes released later never reached the shipped image, while the CI image scan (a fresh build) passed: what was scanned was not what
+        # shipped (2026-12-05, security watch issue #21). A new week starts from a fresh base and fresh OS packages; the rest of the week is cached.
+        run: echo "value=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: ${{ inputs.context }}
           file: ${{ inputs.context }}/${{ inputs.dockerfile }}
+          pull: true
           push: true
           provenance: false
           tags: ${{ steps.ecr.outputs.registry }}/${{ inputs.ecr_repository }}:${{ needs.resolve.outputs.tag }}
@@ -344,8 +352,8 @@ jobs:
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.revision=${{ needs.resolve.outputs.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=${{ inputs.ecr_repository }}
-          cache-to: type=gha,mode=max,scope=${{ inputs.ecr_repository }}
+          cache-from: type=gha,scope=${{ inputs.ecr_repository }}-${{ steps.week.outputs.value }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.ecr_repository }}-${{ steps.week.outputs.value }}
 
   deploy:
     name: Deploy to ${{ inputs.environment }}
