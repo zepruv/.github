@@ -95,11 +95,11 @@ jobs:
           [[ "$SERVICES" =~ ^[a-z0-9\ -]+$ ]] || { echo "::error::invalid services"; exit 1; }
           [[ "$FILES" =~ ^[A-Za-z0-9._\ -]+$ ]] || { echo "::error::invalid files"; exit 1; }
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: zepruv/.github
           path: .ci
