@@ -101,12 +101,20 @@ class GitDiff(unittest.TestCase):
         head = self.commit({"package-lock.json": lock(keyv="5.6.0")})
         self.assertEqual(cda.added_packages(None, head, self.root), {("npm", "keyv", "5.6.0")})
 
-    def test_main_with_an_unknown_base_commit_treats_the_tree_as_new(self):
+    def test_main_without_a_known_base_commit_skips(self):
         self.commit({"package-lock.json": lock(keyv="5.6.0")})
-        with unittest.mock.patch.object(cda, "check", return_value=([], [])) as chk:
+        with unittest.mock.patch.object(cda, "check") as chk:
             rc = cda.main(["--base", "0" * 40, "--head", "HEAD", "--root", str(self.root)])
         self.assertEqual(rc, 0)
-        self.assertEqual(set(chk.call_args.args[0]), {("npm", "keyv", "5.6.0")})
+        chk.assert_not_called()
+
+    def test_main_fails_on_a_young_version_added_by_the_change(self):
+        base = self.commit({"package-lock.json": lock(keyv="5.6.0")})
+        self.commit({"package-lock.json": lock(keyv="5.7.0")})
+        young = lambda pkg: dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)
+        with unittest.mock.patch.object(cda, "published_at", side_effect=young):
+            rc = cda.main(["--base", base, "--head", "HEAD", "--root", str(self.root)])
+        self.assertEqual(rc, 1)
 
 
 import unittest.mock  # noqa: E402

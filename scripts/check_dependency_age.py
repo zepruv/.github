@@ -180,12 +180,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     root = Path(a.root).resolve()
     base = a.base if a.base and not ZERO.match(a.base) and _git("cat-file", "-e", f"{a.base}^{{commit}}", root=root) is not None else None
 
+    if base is None:
+        # first push of a branch, or a rewritten history: there is no "before" to compare with. Checking the whole lockfile would call the registry
+        # for every package and fail on anything recent that was already reviewed elsewhere; the change itself is checked on its pull request.
+        print("dependency-age: no base commit to compare with (first push or rewritten history), skipped")
+        return 0
     pkgs = added_packages(base, a.head, root)
     if not pkgs:
         print("dependency-age: no new package versions in this change")
         return 0
     now = dt.datetime.now(dt.timezone.utc)
-    problems, notes = check(pkgs, a.min_days, now, allowed(root, now.date()))
+    problems, notes = check(pkgs, a.min_days, now, allowed(root, now.date()), lookup=published_at)
     for n in notes:
         print("NOTE  " + n)
     print(f"dependency-age: {len(pkgs)} new package version(s) checked, minimum age {a.min_days} days")
