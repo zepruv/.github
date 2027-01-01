@@ -139,6 +139,13 @@ jobs:
           jump_host: ${{ secrets.SSH_JUMP_HOST }}
           ssh_user: ${{ secrets.SSH_USER }}
 
+      - name: Open the staging SSH door for this runner
+        if: ${{ !inputs.dry_run }}
+        uses: zepruv/.github/.github/actions/staging-door@main
+        with:
+          mode: open
+          environment: ${{ inputs.environment }}
+
       - name: Copy configuration files and apply
         if: ${{ !inputs.dry_run }}
         env:
@@ -174,6 +181,13 @@ jobs:
           B64="$(base64 -w0 < .ci/scripts/infra-apply.sh)"
           printf -v REMOTE_ARGS '%q ' --env "$ENV_NAME" --services "$SERVICES"
           ssh_run "bash -c \"\$(printf %s '${B64}' | base64 -d)\" infra-apply ${REMOTE_ARGS}" < "$RUNNER_TEMP/env.lines"
+
+      - name: Close the staging SSH door for this runner
+        if: always()
+        uses: zepruv/.github/.github/actions/staging-door@main
+        with:
+          mode: close
+          environment: ${{ inputs.environment }}
 
       - name: Clean up
         if: always()
