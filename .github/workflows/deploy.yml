@@ -386,6 +386,12 @@ jobs:
           jump_host: ${{ secrets.SSH_JUMP_HOST }}
           ssh_user: ${{ secrets.SSH_USER }}
 
+      - name: Open the staging SSH door for this runner
+        uses: zepruv/.github/.github/actions/staging-door@main
+        with:
+          mode: open
+          environment: ${{ inputs.environment }}
+
       - name: Deploy over SSH
         env:
           TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
@@ -434,6 +440,13 @@ jobs:
             -o ConnectTimeout=20 -o ServerAliveInterval=15 \
             "${SSH_USER:-ubuntu}@${HOST}" \
             "IFS= read -r ECR_PASSWORD; export ECR_PASSWORD; bash -s -- ${REMOTE_ARGS}"
+
+      - name: Close the staging SSH door for this runner
+        if: always()
+        uses: zepruv/.github/.github/actions/staging-door@main
+        with:
+          mode: close
+          environment: ${{ inputs.environment }}
 
       - name: Remove SSH key
         if: always()

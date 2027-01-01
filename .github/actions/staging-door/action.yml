@@ -1,0 +1,47 @@
+name: Staging SSH door
+description: >
+  The staging server's SSH port is closed to the internet (security check 2027-01-01). A deploy opens it for its own address only, and closes it again when it ends.
+  Several deploys can run at once: AWS keeps a list of addresses, and each run adds and removes only its own. Needs an AWS session (aws-login) whose role may open
+  and close the ports of that one server. Does nothing for production, which is reached through Cloudflare Access.
+inputs:
+  mode:
+    description: "open or close"
+    required: true
+  environment:
+    description: "staging or prod; anything but staging does nothing"
+    required: true
+  instance:
+    description: "Lightsail instance name"
+    required: false
+    default: "Ubuntu-1"
+  region:
+    required: false
+    default: "ap-south-1"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        ENV_NAME: ${{ inputs.environment }}
+        INSTANCE: ${{ inputs.instance }}
+        REGION: ${{ inputs.region }}
+      run: |
+        set -euo pipefail
+        [ "$ENV_NAME" = "staging" ] || { echo "not staging: nothing to do"; exit 0; }
+        file="$RUNNER_TEMP/staging-door-ip"
+        if [ "$MODE" = "open" ]; then
+          ip="$(curl -fsS --ipv4 --retry 5 --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')"
+          [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "::error::could not learn this runner's address"; exit 1; }
+          printf '%s' "$ip" > "$file"
+          aws lightsail open-instance-public-ports --region "$REGION" --instance-name "$INSTANCE" \
+            --port-info "fromPort=22,toPort=22,protocol=tcp,cidrs=${ip}/32" --query operation.status --output text
+          sleep 15   # the firewall change takes a few seconds to reach the server
+        elif [ "$MODE" = "close" ]; then
+          [ -s "$file" ] || { echo "the door was not opened by this run"; exit 0; }
+          aws lightsail close-instance-public-ports --region "$REGION" --instance-name "$INSTANCE" \
+            --port-info "fromPort=22,toPort=22,protocol=tcp,cidrs=$(cat "$file")/32" --query operation.status --output text
+          rm -f "$file"
+        else
+          echo "::error::mode must be open or close"; exit 1
+        fi
