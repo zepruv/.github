@@ -120,6 +120,11 @@ fi
 case " $changed " in *" livekit.yaml "*) docker compose restart livekit >/dev/null 2>&1 || true ;; esac
 case " $SERVICES " in
   *" nginx "*)
+    # nginx.conf is mounted as a single file and was replaced by a new one above: a running container keeps showing the OLD file, so a reload changes nothing
+    # (2027-01-01: a new rule was "applied" and did not work). Test the new file in a throw-away container, then recreate nginx.
+    case " $changed " in *" nginx.conf "*)
+      if docker compose run --rm --no-deps --entrypoint "nginx -t" nginx; then docker compose up -d --no-deps --force-recreate nginx; else echo "!! nginx config test failed: nginx keeps the old file" >&2; fi ;;
+    esac
     cid="$(docker compose ps -q nginx | head -n1 || true)"
     if [ -n "$cid" ]; then
       docker exec "$cid" nginx -t && docker exec "$cid" nginx -s reload || echo "!! nginx config test/reload failed" >&2
